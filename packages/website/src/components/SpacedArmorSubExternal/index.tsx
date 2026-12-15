@@ -1,31 +1,42 @@
-import { resolvePenetrationCoefficient } from "@blitzkit/core";
 import { useEffect, useMemo } from "react";
-import {
-  AdditiveBlending,
-  MeshBasicMaterial,
-  Plane,
-  ShaderMaterial,
-} from "three";
+import { MeshBasicMaterial, Plane, ShaderMaterial } from "three";
 import type { ArmorPlate } from "../../hooks/useArmorPlates";
 import { getDuelModules } from "../../hooks/useDuelModules";
 import { hasEquipment } from "../../hooks/useEquipment";
 import { usePlateItems } from "../../hooks/usePlateItems";
 import { Tankopedia } from "../../stores/tankopedia";
 import { Batch } from "../Batch";
+import {
+  ArmorPass,
+  armorBufferUniforms,
+  armorSumBlending,
+} from "../PrimaryArmorRenderTarget";
+import type { ExternalModuleVariant } from "../SpacedArmorSceneComponent";
 import fragmentShader from "./shaders/fragment.glsl?raw";
 import vertexShader from "./shaders/vertex.glsl?raw";
 
 interface SpacedArmorSubExternalProps {
   plates: ArmorPlate[];
   thickness: number;
+  variant: ExternalModuleVariant;
   clip?: Plane;
 }
+
+// each variant counts once, at its own nearest surface
+const VARIANT_PASSES = new Map<ExternalModuleVariant, ArmorPass>([
+  ["track", ArmorPass.Tracks],
+  ["gun", ArmorPass.Gun],
+]);
 
 export function SpacedArmorSubExternal({
   plates,
   thickness,
+  variant,
   clip,
 }: SpacedArmorSubExternalProps) {
+  const pass = VARIANT_PASSES.get(variant)!;
+  const depthPasses = useMemo(() => [ArmorPass.FirstSurface, pass], [pass]);
+  const additivePasses = useMemo(() => [pass], [pass]);
   const excludeMaterial = useMemo(
     () =>
       new MeshBasicMaterial({
@@ -44,13 +55,13 @@ export function SpacedArmorSubExternal({
 
         depthTest: true,
         depthWrite: false,
-        blending: AdditiveBlending,
+        ...armorSumBlending,
         clipping: clip !== undefined,
         ...(clip ? { clippingPlanes: [clip] } : {}),
 
         uniforms: {
+          ...armorBufferUniforms,
           thickness: { value: null },
-          penetration: { value: null },
         },
       }),
     [clip],
@@ -73,54 +84,17 @@ export function SpacedArmorSubExternal({
       material.uniforms.thickness.value =
         thickness * (hasEnhancedArmor ? 1.04 : 1) * equalizer;
     }
-    function handleAntagonistEquipmentChange() {
-      const antagonist = getDuelModules("antagonist").tank;
-
-      const tankopediaEphemeral = Tankopedia.state;
-      const shell =
-        tankopediaEphemeral.customShell ?? getDuelModules("antagonist").shell;
-      const penetration = shell.penetration!.near;
-      const hasCalibratedShells = hasEquipment(
-        103,
-        antagonist.equipment_preset,
-        Tankopedia.state.antagonist.equipment,
-      );
-      material.uniforms.penetration.value =
-        penetration *
-        resolvePenetrationCoefficient(
-          hasCalibratedShells,
-          Tankopedia.state.environment.equalize,
-          shell.type,
-          antagonist.equalizer,
-        );
-    }
 
     handleProtagonistEquipmentChange();
-    handleAntagonistEquipmentChange();
 
     const unsubscribes = [
-      Tankopedia.on(
-        (state) => state.antagonist.shell,
-        handleAntagonistEquipmentChange,
-      ),
-      Tankopedia.on(
-        (state) => state.customShell,
-        handleAntagonistEquipmentChange,
-      ),
       Tankopedia.on(
         (state) => state.protagonist.equipment,
         handleProtagonistEquipmentChange,
       ),
       Tankopedia.on(
-        (state) => state.antagonist.equipment,
-        handleAntagonistEquipmentChange,
-      ),
-      Tankopedia.on(
         (state) => state.environment.equalize,
-        () => {
-          handleProtagonistEquipmentChange();
-          handleAntagonistEquipmentChange();
-        },
+        handleProtagonistEquipmentChange,
       ),
     ];
 
@@ -133,8 +107,18 @@ export function SpacedArmorSubExternal({
 
   return (
     <>
-      <Batch items={items} material={excludeMaterial} renderOrder={3} />
-      <Batch items={items} material={material} renderOrder={4} />
+      <Batch
+        items={items}
+        material={excludeMaterial}
+        renderOrder={3}
+        renderLayers={depthPasses}
+      />
+      <Batch
+        items={items}
+        material={material}
+        renderOrder={4}
+        renderLayers={additivePasses}
+      />
     </>
   );
 }

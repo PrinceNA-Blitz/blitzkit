@@ -1,6 +1,6 @@
-import { isExplosive, resolvePenetrationCoefficient } from "@blitzkit/core";
+import { isExplosive } from "@blitzkit/core";
 import { useEffect, useMemo } from "react";
-import { AdditiveBlending, MeshBasicMaterial, ShaderMaterial } from "three";
+import { MeshBasicMaterial, ShaderMaterial } from "three";
 import { degToRad } from "three/src/math/MathUtils.js";
 import type { ArmorPlate } from "../../hooks/useArmorPlates";
 import { getDuelModules } from "../../hooks/useDuelModules";
@@ -8,12 +8,20 @@ import { hasEquipment } from "../../hooks/useEquipment";
 import { usePlateItems } from "../../hooks/usePlateItems";
 import { Tankopedia } from "../../stores/tankopedia";
 import { Batch } from "../Batch";
+import {
+  ArmorPass,
+  armorBufferUniforms,
+  armorSumBlending,
+} from "../PrimaryArmorRenderTarget";
 import fragmentShader from "./shaders/fragment.glsl?raw";
 import vertexShader from "./shaders/vertex.glsl?raw";
 
 interface SpacedArmorSubSpacedProps {
   plates: ArmorPlate[];
 }
+
+const SPACED_PASS = [ArmorPass.Spaced];
+const FIRST_SURFACE_PASS = [ArmorPass.FirstSurface];
 
 const depthWriteMaterial = new MeshBasicMaterial({
   depthWrite: true,
@@ -29,11 +37,11 @@ export function SpacedArmorSubSpaced({ plates }: SpacedArmorSubSpacedProps) {
 
         depthTest: true,
         depthWrite: false,
-        blending: AdditiveBlending,
+        ...armorSumBlending,
 
         uniforms: {
+          ...armorBufferUniforms,
           thicknessCoefficient: { value: null },
-          penetration: { value: null },
           caliber: { value: null },
           ricochet: { value: null },
           normalization: { value: null },
@@ -55,8 +63,6 @@ export function SpacedArmorSubSpaced({ plates }: SpacedArmorSubSpacedProps) {
       material.uniforms.normalization.value = degToRad(
         shell.normalization ?? 0,
       );
-
-      handleAntagonistEquipmentChange();
     }
     function handleProtagonistEquipmentChange() {
       const protagonist = getDuelModules("protagonist").tank;
@@ -74,27 +80,6 @@ export function SpacedArmorSubSpaced({ plates }: SpacedArmorSubSpacedProps) {
       material.uniforms.thicknessCoefficient.value =
         (hasEnhancedArmor ? 1.04 : 1) * equalizer;
     }
-    function handleAntagonistEquipmentChange() {
-      const antagonist = getDuelModules("antagonist").tank;
-
-      const tankopediaEphemeral = Tankopedia.state;
-      const shell =
-        tankopediaEphemeral.customShell ?? getDuelModules("antagonist").shell;
-      const penetration = shell.penetration!.near;
-      const hasCalibratedShells = hasEquipment(
-        103,
-        antagonist.equipment_preset,
-        Tankopedia.state.antagonist.equipment,
-      );
-      material.uniforms.penetration.value =
-        penetration *
-        resolvePenetrationCoefficient(
-          hasCalibratedShells,
-          Tankopedia.state.environment.equalize,
-          shell.type,
-          antagonist.equalizer,
-        );
-    }
 
     handleShellChange();
     handleProtagonistEquipmentChange();
@@ -107,15 +92,8 @@ export function SpacedArmorSubSpaced({ plates }: SpacedArmorSubSpacedProps) {
         handleProtagonistEquipmentChange,
       ),
       Tankopedia.on(
-        (state) => state.antagonist.equipment,
-        handleAntagonistEquipmentChange,
-      ),
-      Tankopedia.on(
         (state) => state.environment.equalize,
-        () => {
-          handleProtagonistEquipmentChange();
-          handleAntagonistEquipmentChange();
-        },
+        handleProtagonistEquipmentChange,
       ),
     ];
 
@@ -128,8 +106,18 @@ export function SpacedArmorSubSpaced({ plates }: SpacedArmorSubSpacedProps) {
 
   return (
     <>
-      <Batch items={items} material={material} renderOrder={2} />
-      <Batch items={items} material={depthWriteMaterial} renderOrder={5} />
+      <Batch
+        items={items}
+        material={material}
+        renderOrder={2}
+        renderLayers={SPACED_PASS}
+      />
+      <Batch
+        items={items}
+        material={depthWriteMaterial}
+        renderOrder={5}
+        renderLayers={FIRST_SURFACE_PASS}
+      />
     </>
   );
 }

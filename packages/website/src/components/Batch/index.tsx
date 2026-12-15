@@ -1,5 +1,10 @@
 import { invalidate } from "@react-three/fiber";
-import { useEffect, useMemo, type ComponentProps } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  type ComponentProps,
+} from "react";
 import { BatchedMesh, Color, type Matrix4, type Mesh } from "three";
 import { sceneChangeEvent } from "../../core/three/sceneChange";
 
@@ -12,13 +17,14 @@ export interface BatchItem {
 
 type BatchProps = Omit<ComponentProps<"primitive">, "object"> & {
   items: BatchItem[];
+  renderLayers?: readonly number[];
 };
 
 /**
  * One draw call for all items. Only the geometry is memoized, on the identity
  * of items; material, renderOrder, shadows, events and so on are plain props.
  */
-export function Batch({ items, ...props }: BatchProps) {
+export function Batch({ items, renderLayers, ...props }: BatchProps) {
   const batch = useMemo(() => {
     if (items.length === 0) return null;
 
@@ -49,6 +55,19 @@ export function Batch({ items, ...props }: BatchProps) {
 
     return batch;
   }, [items]);
+
+  const layerKey = renderLayers?.join(",");
+
+  // a layout effect, so a new batch never draws a frame in the wrong pass
+  useLayoutEffect(() => {
+    if (!batch || renderLayers === undefined) return;
+
+    batch.layers.disableAll();
+
+    for (const layer of renderLayers) batch.layers.enable(layer);
+
+    invalidate();
+  }, [batch, layerKey]);
 
   useEffect(() => {
     if (!batch) return;

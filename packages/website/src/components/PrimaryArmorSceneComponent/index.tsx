@@ -1,6 +1,6 @@
 import { isExplosive, resolvePenetrationCoefficient } from "@blitzkit/core";
 import { ShellType } from "@blitzkit/protos";
-import { invalidate, useFrame } from "@react-three/fiber";
+import { invalidate } from "@react-three/fiber";
 import type { QuicklimeEvent } from "quicklime";
 import { useEffect, useRef } from "react";
 import {
@@ -10,7 +10,6 @@ import {
   SubtractiveBlending,
   UniformsLib,
   UniformsUtils,
-  Vector2,
 } from "three";
 import { degToRad } from "three/src/math/MathUtils.js";
 import type { ArmorPlate } from "../../hooks/useArmorPlates";
@@ -22,7 +21,10 @@ import { TankopediaPersistent } from "../../stores/tankopediaPersistent";
 import { TankopediaHighlightMode } from "../../stores/tankopediaPersistent/constants";
 import { Batch } from "../Batch";
 import { transitionEvent } from "../Lighting";
-import { spacedArmorRenderTarget } from "../PrimaryArmorRenderTarget";
+import {
+  armorBufferUniforms,
+  setArmorBufferRange,
+} from "../PrimaryArmorRenderTarget";
 import fragmentShader from "./shaders/fragment.glsl?raw";
 import vertexShader from "./shaders/vertex.glsl?raw";
 
@@ -57,32 +59,31 @@ export function PrimaryArmorSceneComponent({
 
       blending: isHalloween ? SubtractiveBlending : NormalBlending,
 
-      uniforms: UniformsUtils.merge([
-        UniformsLib.common,
-        UniformsLib.fog,
+      // the armor buffer uniforms are shared, where merge would clone them
+      uniforms: {
+        ...UniformsUtils.merge([
+          UniformsLib.common,
+          UniformsLib.fog,
 
-        {
-          thicknessCoefficient: { value: null },
-          penetration: { value: null },
-          caliber: { value: null },
-          ricochet: { value: null },
-          normalization: { value: null },
-          isExplosive: { value: null },
-          canSplash: { value: null },
-          damage: { value: null },
-          explosionRadius: { value: null },
-          highlightMode: { value: null },
-          inverted: { value: null },
-          opaque: { value: null },
+          {
+            thicknessCoefficient: { value: null },
+            penetration: { value: null },
+            caliber: { value: null },
+            ricochet: { value: null },
+            normalization: { value: null },
+            isExplosive: { value: null },
+            canSplash: { value: null },
+            damage: { value: null },
+            explosionRadius: { value: null },
+            highlightMode: { value: null },
+            inverted: { value: null },
+            opaque: { value: null },
 
-          inverseProjectionMatrix: { value: null },
-          resolution: { value: new Vector2() },
-          spacedArmorBuffer: { value: null },
-          spacedArmorDepth: { value: null },
-
-          opacity: { value: transitionEvent.last! },
-        },
-      ]),
+            opacity: { value: transitionEvent.last! },
+          },
+        ]),
+        ...armorBufferUniforms,
+      },
     }),
   );
 
@@ -167,6 +168,11 @@ export function PrimaryArmorSceneComponent({
           antagonist.equalizer,
         );
 
+      setArmorBufferRange(
+        material.current.uniforms.penetration.value,
+        shell.armor_damage,
+      );
+
       if (!noInvalidate) invalidate();
     }
 
@@ -222,18 +228,6 @@ export function PrimaryArmorSceneComponent({
       unsubscribes.forEach((unsubscribe) => unsubscribe());
     };
   }, []);
-
-  useFrame(({ gl, camera }) => {
-    gl.getSize(material.current.uniforms.resolution.value).multiplyScalar(
-      gl.getPixelRatio(),
-    );
-    material.current.uniforms.spacedArmorBuffer.value =
-      spacedArmorRenderTarget.texture;
-    material.current.uniforms.spacedArmorDepth.value =
-      spacedArmorRenderTarget.depthTexture;
-    material.current.uniforms.inverseProjectionMatrix.value =
-      camera.projectionMatrixInverse;
-  });
 
   const items = usePlateItems(plates);
 

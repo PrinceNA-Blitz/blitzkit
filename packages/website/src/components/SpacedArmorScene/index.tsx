@@ -84,6 +84,7 @@ function ExternalSection({
       <SpacedArmorSubExternal
         plates={plates}
         thickness={thickness}
+        variant={variant}
         clip={clip}
       />
 

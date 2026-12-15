@@ -96,11 +96,11 @@ const proxyMaterial = new MeshBasicMaterial({ visible: false });
  * so raycasts still resolve each plate's userData. Raycasting ignores
  * material visibility.
  *
- * Render orders allocations:
+ * Render orders allocations, within each of TankDynamicArmor's passes:
  * - 0  : core omission
  * - 1-2: spaced without depth buffer write but do test to allow additive blending
  * - 3-4: external with depth buffer write in first pass and read in second to simplify geometry
- * - 5  : spaced depth write
+ * - 5  : spaced depth write, for the first surface pass
  */
 export function SpacedArmorSceneComponent({
   node,
@@ -249,8 +249,8 @@ export function SpacedArmorSceneComponent({
               shell.type === ShellType.SHELL_TYPE_HE
                 ? "blocked"
                 : blocked
-                ? "blocked"
-                : "penetration",
+                  ? "blocked"
+                  : "penetration",
             variant: layer.variant,
           });
         } else {
@@ -301,8 +301,8 @@ export function SpacedArmorSceneComponent({
                 layer.type !== ArmorType.Primary
                   ? "blocked"
                   : blocked
-                  ? "blocked"
-                  : "penetration",
+                    ? "blocked"
+                    : "penetration",
               angle,
             });
           }
@@ -319,8 +319,7 @@ export function SpacedArmorSceneComponent({
       }
 
       const lastLayer = shot.in.layers.at(-1) as
-        | ShotLayerNonExternal
-        | undefined;
+        ShotLayerNonExternal | undefined;
       const firstLayer = shot.in.layers[0] as ShotLayerBase | undefined;
 
       if (!lastLayer || !firstLayer) {
@@ -349,21 +348,8 @@ export function SpacedArmorSceneComponent({
             0.5 *
               shell.armor_damage *
               (1 - distanceFromSpacedArmor / shell.explosion_radius!) -
-              1.1 *
-                (lastLayer.thicknessAngled +
-                  Math.min(penetration, totalSpacedArmorThickness)),
+              1.1 * (lastLayer.thicknessAngled + totalSpacedArmorThickness),
           );
-
-          /**
-           * Above is some peculiar math. We're multiplying 1.1 by the
-           * thickness of the core plate plus the total spaced armor
-           * thickness capped to the penetration itself. This is because
-           * the shader is normalized by the penetration value; hence,
-           * the total spaced armor thickness cannot ever be thicker
-           * than the penetration. This is a precision error on the
-           * shader-side and I do not intend on fixing it. Instead,
-           * for parity's sake, I am capping the value here.
-           */
 
           if (shot.in.layers.length > 1 || lastLayer.status === "blocked") {
             shot.in.status = finalDamage > 0 ? "splash" : "blocked";
