@@ -290,23 +290,23 @@ export abstract class ServerBlitzKitAPI3 extends ServerBlitzKitAPI2 {
               this.assignArmor(armorRaw, armorId, turretArmor);
             });
 
-          turret.userString;
-
           let turretCollisionName = parsePath(
             turret.hitTester.collisionModel,
           ).name.toLowerCase();
           const isFullYaw = -turretYaw[0] + turretYaw[1] === 360;
 
           if (!collisionBoundingBoxes[turretCollisionName] && isFullYaw) {
-            turretCollisionName = "turret_01";
+            const fallbackCollisionName = "turret_01";
 
             console.warn(
               `HACK: Missing turret collision mesh for ${nation}/${tankKey}; turret key: ${
                 turretKey
               }; collision model: ${turretCollisionName}; available options: ${Object.keys(
                 collisionBoundingBoxes,
-              ).join(", ")}; using ${turretCollisionName} instead`,
+              ).join(", ")}; using ${fallbackCollisionName} instead`,
             );
+
+            turretCollisionName = fallbackCollisionName;
           }
 
           let turretBoundingBox = collisionBoundingBoxes[turretCollisionName];
